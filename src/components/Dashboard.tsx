@@ -24,9 +24,10 @@ import { SettingsPage } from '@/components/dashboard/SettingsPage';
 
 const NAV = [
   { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
+  { id: 'bookings', label: 'Bookings', icon: CalendarX },
   { id: 'profile', label: 'My Profile', icon: User },
   { id: 'availability', label: 'Availability', icon: CalendarDays },
-  { id: 'bookings', label: 'Bookings', icon: CalendarX },
+ 
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'pricing', label: 'Pricing', icon: Tag },
   { id: 'earnings', label: 'Earnings', icon: CircleDollarSign },
