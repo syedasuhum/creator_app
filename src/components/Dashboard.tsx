@@ -25,7 +25,7 @@ import { SettingsPage } from '@/components/dashboard/SettingsPage';
 const NAV = [
   { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
   { id: 'bookings', label: 'Bookings', icon: CalendarX },
-  { id: 'profil', label: 'Message', icon: User },
+  { id: 'profil', label: 'Message', icon: Message },
   { id: 'availability', label: 'Availability', icon: CalendarDays },
  
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
