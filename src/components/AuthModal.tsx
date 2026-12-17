@@ -88,22 +88,11 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
     setLoading(true);
     try {
       const state = await getCreatorAccount();
-      if (mode === 'signin') {
-        if (!state.exists || !state.account) {
-          setError('No creator account exists yet. Please sign up first.');
-          return;
-        }
-        const matchesAccount =
-          state.account.identifier_type === 'email' &&
-          state.account.identifier.toLowerCase() === currentIdentifier.toLowerCase();
-        if (!matchesAccount) {
-          setError('This email does not match the creator account.');
-          return;
-        }
-      } else if (state.exists) {
-        setError('A creator account already exists. Switch to Sign in.');
-        return;
-      }
+      const emailMatchesAccount =
+        state.exists &&
+        state.account?.identifier_type === 'email' &&
+        state.account.identifier.toLowerCase() === currentIdentifier.toLowerCase();
+      setMode(emailMatchesAccount ? 'signin' : 'signup');
 
       setIdentifier(currentIdentifier);
       setPassword('');
