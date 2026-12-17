@@ -1,154 +1,144 @@
-
+import { useState } from 'react';
 import {
-  Home,
   CalendarDays,
-  MessageCircle,
-  ChartNoAxesColumn,
-  Handshake,
-  Zap,
-  CalendarClock,
-  Wallet,
-  BookOpen,
-  ChevronRight,
-  ChevronUp,
-  ChevronDown,
+  CalendarX,
+  CircleDollarSign,
+  CreditCard,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Settings,
+  Tag,
+  User,
+  X,
 } from 'lucide-react';
-
 import { useApp } from '@/lib/AppContext';
-import type { PageId } from '@/components/Dashboard';
+import { DashboardHome } from '@/components/dashboard/DashboardHome';
+import { ProfilePage } from '@/components/dashboard/ProfilePage';
+import { AvailabilityPage } from '@/components/dashboard/AvailabilityPage';
+import { BookingsPage } from '@/components/dashboard/BookingsPage';
+import { CalendarPage } from '@/components/dashboard/CalendarPage';
+import { PricingPage } from '@/components/dashboard/PricingPage';
+import { EarningsPage } from '@/components/dashboard/EarningsPage';
+import { SettingsPage } from '@/components/dashboard/SettingsPage';
 
-interface SidebarProps {
-  activePage: string;
-  onNavigate: (id: PageId) => void;
-}
+const NAV = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'profile', label: 'My Profile', icon: User },
+  { id: 'availability', label: 'Availability', icon: CalendarDays },
+  { id: 'bookings', label: 'Bookings', icon: CalendarX },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'pricing', label: 'Pricing', icon: Tag },
+  { id: 'earnings', label: 'Earnings', icon: CircleDollarSign },
+  { id: 'settings', label: 'Settings', icon: Settings },
+] as const;
 
-export function Sidebar({ activePage, onNavigate }: SidebarProps) {
-  const { profile } = useApp();
+type PageId = (typeof NAV)[number]['id'];
 
-  const name = profile?.full_name || 'Karina Dang';
-  const initials = name
-    .split(' ')
-    .map((word) => word[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+export type { PageId };
 
-  const sections = [
-    {
-      title: 'OVERVIEW',
-      items: [
-        { label: 'Home', id: 'home', icon: Home },
-        { label: 'Bookings', id: 'bookings', icon: CalendarDays },
-        { label: 'Messages', id: 'messages', icon: MessageCircle },
-        { label: 'Analytics', id: 'analytics', icon: ChartNoAxesColumn },
-      ],
-    },
-    {
-      title: 'MAIN',
-      items: [
-        {
-          label: 'Brands & Work',
-          id: 'brands',
-          icon: Handshake,
-          notification: 3,
-        },
-        { label: 'DM Automation', id: 'dm-automation', icon: Zap },
-        {
-          label: 'Scheduling Posts',
-          id: 'scheduling-posts',
-          icon: CalendarClock,
-        },
-      ],
-    },
-    {
-      title: 'MORE',
-      items: [
-        { label: 'Wallet & Earnings', id: 'wallet', icon: Wallet },
-        { label: 'Learn & Earn', id: 'learn', icon: BookOpen },
-      ],
-    },
-  ];
+export function Dashboard({ onLogout }: { onLogout: () => void }) {
+  const { profile, bookings } = useApp();
+  const [page, setPage] = useState<PageId>('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const navigate = (id: PageId) => {
+    setPage(id);
+    setSidebarOpen(false);
+  };
+
+  const pendingCount = bookings.filter((b) => b.status === 'pending').length;
+
+  const content = () => {
+    switch (page) {
+      case 'dashboard':
+        return <DashboardHome onNavigate={navigate} />;
+      case 'profile':
+        return <ProfilePage />;
+      case 'availability':
+        return <AvailabilityPage />;
+      case 'bookings':
+        return <BookingsPage />;
+      case 'calendar':
+        return <CalendarPage />;
+      case 'pricing':
+        return <PricingPage />;
+      case 'earnings':
+        return <EarningsPage />;
+      case 'settings':
+        return <SettingsPage />;
+    }
+  };
+
+  const sidebar = (
+    <div className="flex h-full w-64 flex-col border-r border-neutral-200 bg-white">
+      <div className="flex items-center gap-2 border-b border-neutral-200 px-5 py-5">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-sm font-semibold text-white">
+          {(profile?.full_name ?? 'C')[0].toUpperCase()}
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{profile?.full_name ?? 'Creator'}</p>
+          <p className="text-xs text-neutral-400">Creator Studio</p>
+        </div>
+      </div>
+      <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
+        {NAV.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            onClick={() => navigate(id)}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+              page === id
+                ? 'bg-neutral-900 text-white'
+                : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+            }`}
+          >
+            <Icon size={16} />
+            <span className="flex-1 text-left">{label}</span>
+            {id === 'bookings' && pendingCount > 0 && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                  page === id ? 'bg-white text-neutral-900' : 'bg-neutral-900 text-white'
+                }`}
+              >
+                {pendingCount}
+              </span>
+            )}
+          </button>
+        ))}
+        <button
+          onClick={onLogout}
+          className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-600 transition-colors hover:bg-red-50 hover:text-red-600"
+        >
+          <LogOut size={16} />
+          Logout
+        </button>
+      </nav>
+      <div className="border-t border-neutral-200 p-4">
+        <p className="text-xs leading-relaxed text-neutral-400">
+          Visitors book you from your public page — no fan accounts, ever.
+        </p>
+      </div>
+    </div>
+  );
 
   return (
-    <aside className="fixed left-0 top-0 z-40 flex h-screen w-[180px] flex-col border-r border-neutral-200 bg-[#F5F6F9] px-[13px]">
-
-      {/* Website / Brand */}
-      <div className="mb-7 mt-5 flex items-center gap-2 px-1">
-        <div className="flex h-7 w-7 items-center justify-center rounded-md bg-neutral-900 text-sm font-bold text-white">
-          C
+    <div className="flex min-h-screen bg-neutral-50">
+      <div className="hidden lg:block">{sidebar}</div>
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-neutral-950/50" onClick={() => setSidebarOpen(false)} />
+          <div className="relative h-full w-64 animate-slide-in">{sidebar}</div>
         </div>
-        <span className="text-[13px] font-semibold tracking-tight text-neutral-900">
-          Creators.app
-        </span>
+      )}
+      <div className="flex-1">
+        <header className="flex items-center justify-between border-b border-neutral-200 bg-white px-5 py-3 lg:hidden">
+          <span className="font-semibold">Creator Studio</span>
+          <button onClick={() => setSidebarOpen((v) => !v)} className="rounded-lg p-2 hover:bg-neutral-100">
+            {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </header>
+        <main className="mx-auto max-w-5xl p-5 sm:p-8">{content()}</main>
       </div>
-
-      {/* Navigation */}
-      <div className="flex-1 overflow-y-auto">
-        {sections.map((section) => (
-          <div key={section.title} className="mb-5">
-
-            <p className="mb-2 px-2 text-[10px] font-medium text-neutral-500">
-              {section.title}
-            </p>
-
-            <div className="space-y-1">
-              {section.items.map((item) => {
-                const Icon = item.icon;
-                const active = activePage === item.id;
-
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => onNavigate(item.id as PageId)}
-                    className={`flex h-[38px] w-full items-center gap-3 rounded-md px-2.5 text-left text-[13px] transition ${
-                      active
-                        ? 'border border-neutral-200 bg-white text-neutral-900 shadow-sm'
-                        : 'border border-transparent text-neutral-700 hover:bg-white/70'
-                    }`}
-                  >
-                    <Icon size={14} strokeWidth={1.6} />
-
-                    <span className="flex-1 whitespace-nowrap">
-                      {item.label}
-                    </span>
-
-                    {'notification' in item && (
-                      <span className="flex h-[17px] w-[17px] items-center justify-center rounded-full bg-red-500 text-[10px] font-semibold text-white">
-                        {item.notification}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Bottom Creator Profile */}
-      <div className="mb-5 mt-auto">
-        <button className="flex w-full items-center gap-2 rounded-xl border border-neutral-200 bg-white px-2 py-2.5 shadow-sm">
-
-          <div className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-neutral-900 text-[10px] font-medium text-white">
-            {initials}
-          </div>
-
-          <div className="min-w-0 flex-1 text-left">
-            <p className="truncate text-[12px] font-medium text-neutral-900">
-              {name}
-            </p>
-            <p className="truncate text-[9px] text-neutral-500">
-              {profile?.email || 'karina.dang.design@gmail.com'}
-            </p>
-          </div>
-
-          <div className="flex flex-col text-neutral-400">
-            <ChevronUp size={12} />
-            <ChevronDown size={12} />
-          </div>
-
-        </button>
-      </div>
-    </aside>
+    </div>
   );
 }
