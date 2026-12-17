@@ -14,6 +14,7 @@ export interface CreatorProfile {
   bio: string;
   location: string;
   avatar_url: string | null;
+  username: string;
   timezone: string;
   buffer_minutes: number;
   call_durations: CallDuration[];

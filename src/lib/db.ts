@@ -7,6 +7,7 @@ const DEFAULT_PROFILE: CreatorProfile = {
   bio: '',
   location: '',
   avatar_url: null,
+  username: '',
   timezone: 'UTC',
   buffer_minutes: 10,
   call_durations: [
@@ -32,6 +33,7 @@ export async function loadProfile(): Promise<CreatorProfile> {
     bio: data.bio ?? '',
     location: data.location ?? '',
     avatar_url: data.avatar_url ?? null,
+    username: data.username ?? '',
     timezone: data.timezone ?? 'UTC',
     buffer_minutes: data.buffer_minutes ?? 10,
     call_durations: Array.isArray(data.call_durations) ? data.call_durations : DEFAULT_PROFILE.call_durations,

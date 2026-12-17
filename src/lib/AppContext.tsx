@@ -16,7 +16,9 @@ const AUTH_KEY = 'creator_session';
 
 interface AppContextValue {
   creatorName: string | null;
+  needsProfileSetup: boolean;
   signIn: (name: string) => void;
+  completeProfileSetup: () => void;
   signOut: () => void;
   profile: CreatorProfile | null;
   saveProfile: (p: CreatorProfile) => Promise<void>;
@@ -35,6 +37,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [creatorName, setCreatorName] = useState<string | null>(() =>
     localStorage.getItem(AUTH_KEY)
   );
+  const [needsProfileSetup, setNeedsProfileSetup] = useState(false);
   const [profile, setProfile] = useState<CreatorProfile | null>(null);
   const [availability, setAvailability] = useState<AvailabilityRule[]>([]);
   const [blockedDates, setBlockedDates] = useState<string[]>([]);
@@ -61,11 +64,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback((name: string) => {
     localStorage.setItem(AUTH_KEY, name);
     setCreatorName(name);
+    setNeedsProfileSetup(true);
+  }, []);
+
+  const completeProfileSetup = useCallback(() => {
+    setNeedsProfileSetup(false);
   }, []);
 
   const signOut = useCallback(() => {
     localStorage.removeItem(AUTH_KEY);
     setCreatorName(null);
+    setNeedsProfileSetup(false);
   }, []);
 
   const saveProfile = useCallback(async (p: CreatorProfile) => {
@@ -92,7 +101,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     <AppContext.Provider
       value={{
         creatorName,
+        needsProfileSetup,
         signIn,
+        completeProfileSetup,
         signOut,
         profile,
         saveProfile,
