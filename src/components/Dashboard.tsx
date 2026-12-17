@@ -23,7 +23,7 @@ import { EarningsPage } from '@/components/dashboard/EarningsPage';
 import { SettingsPage } from '@/components/dashboard/SettingsPage';
 
 const NAV = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
   { id: 'profile', label: 'My Profile', icon: User },
   { id: 'availability', label: 'Availability', icon: CalendarDays },
   { id: 'bookings', label: 'Bookings', icon: CalendarX },
