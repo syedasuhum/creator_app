@@ -17,7 +17,7 @@ const COUNTRIES = [
   { code: '+81', label: 'JP' },
 ];
 
-type Step = 'credentials' | 'password' | 'otp' | 'signup_details';
+type Step = 'credentials' | 'password' | 'otp' | 'signup_details' | 'forgot_request' | 'forgot_inbox';
 
 export function AuthModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { signIn } = useApp();
@@ -43,6 +43,7 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
     setStep('credentials');
     setOtp(['', '', '', '', '', '']);
     setPassword('');
+    setConfirmPassword('');
     setPasswordVisible(false);
     setError('');
     setResendIn(0);
@@ -69,65 +70,51 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
   const mobileValid = phone.trim().replace(/\D/g, '').length >= 7;
   const credentialsValid = method === 'email' ? emailValid : mobileValid;
 
- 
-
-const beginVerification = async () => {
-  setError('');
-
-  if (!credentialsValid) {
-    setError(
-      method === 'email'
-        ? 'Enter a valid email address to continue.'
-        : 'Enter a valid mobile number to continue.'
-    );
-    return;
-  }
-
-  // Mobile authentication: directly open OTP screen
-  if (method === 'mobile') {
-    setIdentifier(currentIdentifier);
-    setOtp(['', '', '', '', '', '']);
-    setStep('otp');
-    setResendIn(30);
-    return;
-  }
-
-  // Keep existing email authentication unchanged
-  setLoading(true);
-
-  try {
-    const state = await getCreatorAccount();
-
-    if (mode === 'signin' && !state.exists) {
-      setError('No creator account exists yet. Please sign up first.');
+  const beginAuthentication = async () => {
+    setError('');
+    if (!credentialsValid) {
+      setError(method === 'email' ? 'Enter a valid email address to continue.' : 'Enter a valid mobile number to continue.');
       return;
     }
 
-    if (mode === 'signin' && state.account) {
-      const matchesAccount =
-        state.account.identifier_type === 'email' &&
-        state.account.identifier.toLowerCase() ===
-          currentIdentifier.toLowerCase();
-
-      if (!matchesAccount) {
-        setError('This email does not match the creator account.');
-        return;
-      }
+    if (method === 'mobile') {
+      setIdentifier(currentIdentifier);
+      setOtp(['', '', '', '', '', '']);
+      setStep('otp');
+      setResendIn(30);
+      return;
     }
 
-    setIdentifier(currentIdentifier);
-    setPassword('');
-    setPasswordVisible(false);
-    setStep('password');
+    setLoading(true);
+    try {
+      const state = await getCreatorAccount();
+      if (mode === 'signin') {
+        if (!state.exists || !state.account) {
+          setError('No creator account exists yet. Please sign up first.');
+          return;
+        }
+        const matchesAccount =
+          state.account.identifier_type === 'email' &&
+          state.account.identifier.toLowerCase() === currentIdentifier.toLowerCase();
+        if (!matchesAccount) {
+          setError('This email does not match the creator account.');
+          return;
+        }
+      } else if (state.exists) {
+        setError('A creator account already exists. Switch to Sign in.');
+        return;
+      }
 
-  } catch {
-    setError('Could not continue right now. Please try again.');
-  } finally {
-    setLoading(false);
-  }
-};
-
-
+      setIdentifier(currentIdentifier);
+      setPassword('');
+      setPasswordVisible(false);
+      setStep('password');
+    } catch {
+      setError('Could not continue right now. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const finishEmailSignIn = async () => {
     if (!password) {
@@ -152,28 +139,47 @@ const beginVerification = async () => {
     }
   };
 
-  
-const finishMobileSignIn = async () => {
-  setLoading(true);
-  setError('');
-
-  try {
-    const state = await getCreatorAccount();
-
-    if (!state.exists || !state.account) {
-      setError('Creator account not found.');
+  const createEmailAccount = async () => {
+    if (password.length < 8) {
+      setError('Use at least 8 characters with letters, numbers, and symbols.');
       return;
     }
+    setLoading(true);
+    setError('');
+    try {
+      const nameFromEmail = identifier.split('@')[0] || 'Creator';
+      await createCreatorAccount({
+        identifier,
+        identifier_type: 'email',
+        full_name: nameFromEmail,
+        password,
+      });
+      signIn(nameFromEmail);
+      onClose();
+    } catch {
+      setError('Could not create your account. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    signIn(state.account.full_name ?? 'Creator');
-    onClose();
-  } catch {
-    setError('Sign in failed. Please try again.');
-  } finally {
-    setLoading(false);
-  }
-};
-
+  const finishMobileSignIn = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const state = await getCreatorAccount();
+      if (!state.exists || !state.account) {
+        setError('Creator account not found.');
+        return;
+      }
+      signIn(state.account.full_name || 'Creator');
+      onClose();
+    } catch {
+      setError('Sign in failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleOtpChange = (index: number, value: string) => {
     const digit = value.replace(/\D/g, '').slice(-1);
@@ -196,26 +202,19 @@ const finishMobileSignIn = async () => {
     otpRefs.current[Math.min(digits.length, 5)]?.focus();
   };
 
-  
-const verifyOtp = () => {
-  if (otp.join('').length !== 6) {
-    setError('Enter the 6-digit verification code.');
-    return;
-  }
-
-  if (mode === 'signup') {
-    setStep('signup_details');
-    return;
-  }
-
-  // Mobile sign-in
-  if (method === 'mobile') {
+  const verifyOtp = () => {
+    if (otp.join('').length !== 6) {
+      setError('Enter the 6-digit verification code.');
+      return;
+    }
+    if (mode === 'signup') {
+      setStep('signup_details');
+      return;
+    }
     void finishMobileSignIn();
-  }
-};
+  };
 
-
-  const completeSignUp = async () => {
+  const completeMobileSignUp = async () => {
     setError('');
     if (!fullName.trim()) {
       setError('Enter your full name.');
@@ -234,7 +233,7 @@ const verifyOtp = () => {
     try {
       await createCreatorAccount({
         identifier,
-        identifier_type: method,
+        identifier_type: 'mobile',
         full_name: fullName.trim(),
         password,
       });
@@ -248,11 +247,23 @@ const verifyOtp = () => {
   };
 
   const showError = (message: string) => setError(message);
-
   const goBackToCredentials = () => {
     setError('');
     setStep('credentials');
   };
+  const goBackToPassword = () => {
+    setError('');
+    setStep('password');
+  };
+
+  const renderEmailSummary = () => (
+    <div className="mt-5 flex items-center justify-between rounded-[8px] bg-[#f1f0ec] px-3.5 py-3 text-[14px] text-[#4f4f59]">
+      <span className="truncate">{identifier}</span>
+      <button onClick={goBackToCredentials} className="ml-3 font-semibold text-[#363641] hover:underline">
+        Edit
+      </button>
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/75 px-4 py-6 backdrop-blur-[7px]">
@@ -267,14 +278,13 @@ const verifyOtp = () => {
         </button>
 
         <div className="px-10 pb-7 pt-11 sm:px-[42px] sm:pt-11">
-          {step === 'credentials' ? (
+          {step === 'credentials' && (
             <>
               <div className="flex flex-col items-center text-center">
                 <div className="auth-avatar-placeholder" aria-hidden="true" />
                 <h2 className="mt-6 text-[19px] font-semibold tracking-[-0.02em] text-[#363641]">Welcome to Creators.app</h2>
                 <p className="mt-1 text-[14px] leading-5 text-[#6e6e78]">Please sign in or sign up below.</p>
               </div>
-
               <div className="mt-6">
                 <div className="mb-4 flex items-center justify-between px-0.5 text-[14px] font-semibold text-[#5d5d68]">
                   <span>{method === 'email' ? 'Email' : 'Mobile Number'}</span>
@@ -290,7 +300,6 @@ const verifyOtp = () => {
                     Use {method === 'email' ? 'Mobile Number' : 'Email'}
                   </button>
                 </div>
-
                 {method === 'email' ? (
                   <Input
                     type="email"
@@ -329,21 +338,13 @@ const verifyOtp = () => {
                     />
                   </div>
                 )}
-
                 <Button
                   disabled={!credentialsValid || loading}
-                  onClick={() => void beginVerification()}
+                  onClick={() => void beginAuthentication()}
                   className="mt-[21px] h-[44px] w-full rounded-[8px] bg-[#dedee2] text-[14px] font-semibold text-[#a3a3ab] shadow-none hover:bg-[#d4d4d8] disabled:bg-[#dedee2] disabled:text-[#a3a3ab]"
                 >
-                 {loading ? (
-  <Spinner className="border-[#b9b9be] border-t-[#88888f]" />
-) : method === 'mobile' ? (
-  'Send Code'
-) : (
-  'Continue with Email'
-)}
+                  {loading ? <Spinner className="border-[#b9b9be] border-t-[#88888f]" /> : method === 'mobile' ? 'Send Code' : 'Continue with Email'}
                 </Button>
-
                 <div className="mt-5 flex items-center justify-center gap-3 text-[12px] text-[#9999a2]">
                   <span className="h-px flex-1 bg-[#eeeeef]" />
                   <span>{mode === 'signin' ? 'New to Creators.app?' : 'Already have an account?'}</span>
@@ -362,26 +363,24 @@ const verifyOtp = () => {
                 {error && <p className="mt-3 text-center text-[13px] text-red-600">{error}</p>}
               </div>
             </>
-          ) : step === 'password' ? (
+          )}
+
+          {step === 'password' && (
             <div>
-              <div className="flex items-center gap-4">
-                <button
-                  onClick={goBackToCredentials}
-                  className="rounded-full p-1 text-[#777781] transition-colors hover:bg-[#f5f5f6] hover:text-[#363641]"
-                  aria-label="Back"
-                >
-                  <ArrowLeft size={18} />
-                </button>
-                <div className="auth-avatar-placeholder h-12 w-12" />
-              </div>
-              <div className="mt-5 flex items-center justify-between rounded-[8px] bg-[#f1f0ec] px-3.5 py-3 text-[14px] text-[#4f4f59]">
-                <span className="truncate">{identifier}</span>
-                <button onClick={goBackToCredentials} className="ml-3 font-semibold text-[#363641] hover:underline">
-                  Edit
-                </button>
-              </div>
-              <h2 className="mt-6 text-[16px] font-semibold text-[#363641]">Enter your password</h2>
-              <p className="mt-1 text-[14px] text-[#74747e]">Welcome back! Enter your password to continue.</p>
+              <button
+                onClick={goBackToCredentials}
+                className="rounded-full p-1 text-[#777781] transition-colors hover:bg-[#f5f5f6] hover:text-[#363641]"
+                aria-label="Back"
+              >
+                <ArrowLeft size={18} />
+              </button>
+              {renderEmailSummary()}
+              <h2 className="mt-6 text-[16px] font-semibold text-[#363641]">
+                {mode === 'signup' ? 'Create a password' : 'Enter your password'}
+              </h2>
+              <p className="mt-1 text-[14px] text-[#74747e]">
+                {mode === 'signup' ? "You're creating a new Creators.app account." : 'Welcome back! Enter your password to continue.'}
+              </p>
               <div className="relative mt-5">
                 <Input
                   type={passwordVisible ? 'text' : 'password'}
@@ -390,11 +389,14 @@ const verifyOtp = () => {
                     setPassword(event.target.value);
                     setError('');
                   }}
-                  placeholder="Enter your password"
+                  placeholder={mode === 'signup' ? 'Create a password' : 'Enter your password'}
                   autoFocus
                   className="h-[49px] rounded-[8px] border-[#dedee4] pr-12 text-[14px] shadow-none focus:border-[#8a8a94] focus:ring-0"
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') void finishEmailSignIn();
+                    if (event.key === 'Enter') {
+                      if (mode === 'signup') void createEmailAccount();
+                      else void finishEmailSignIn();
+                    }
                   }}
                 />
                 <button
@@ -406,21 +408,80 @@ const verifyOtp = () => {
                   {passwordVisible ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              <div className="mt-2 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => showError('Password reset is coming soon.')}
-                  className="text-[13px] font-semibold text-[#363641] hover:underline"
-                >
-                  Forgot password?
-                </button>
-              </div>
+              {mode === 'signup' ? (
+                <p className="mt-2 text-[11px] text-[#777781]">Use 8+ characters with a mix of letters, numbers &amp; symbols.</p>
+              ) : (
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      setStep('forgot_request');
+                    }}
+                    className="text-[13px] font-semibold text-[#363641] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
               {error && <p className="mt-3 text-[13px] text-red-600">{error}</p>}
-              <Button onClick={() => void finishEmailSignIn()} disabled={loading} className="mt-5 h-[42px] w-full rounded-[8px] text-[14px] font-semibold">
-                {loading ? <Spinner className="border-white/40 border-t-white" /> : 'Log In'}
+              <Button
+                onClick={() => void (mode === 'signup' ? createEmailAccount() : finishEmailSignIn())}
+                disabled={loading || (mode === 'signup' ? password.length < 8 : !password)}
+                className="mt-5 h-[42px] w-full rounded-[8px] text-[14px] font-semibold"
+              >
+                {loading ? <Spinner className="border-white/40 border-t-white" /> : mode === 'signup' ? 'Create Account' : 'Log In'}
               </Button>
             </div>
-          ) : step === 'otp' ? (
+          )}
+
+          {step === 'forgot_request' && (
+            <div>
+              <button
+                onClick={goBackToPassword}
+                className="rounded-full p-1 text-[#777781] transition-colors hover:bg-[#f5f5f6] hover:text-[#363641]"
+                aria-label="Back"
+              >
+                <ArrowLeft size={18} />
+              </button>
+              {renderEmailSummary()}
+              <h2 className="mt-6 text-[16px] font-semibold text-[#363641]">Reset your password</h2>
+              <p className="mt-1 text-[14px] text-[#74747e]">We'll send a reset link to the email above.</p>
+              <Button
+                onClick={() => setStep('forgot_inbox')}
+                className="mt-6 h-[42px] w-full rounded-[8px] text-[14px] font-semibold"
+              >
+                Send Reset Link
+              </Button>
+            </div>
+          )}
+
+          {step === 'forgot_inbox' && (
+            <div>
+              <button
+                onClick={goBackToPassword}
+                className="rounded-full p-1 text-[#777781] transition-colors hover:bg-[#f5f5f6] hover:text-[#363641]"
+                aria-label="Back"
+              >
+                <ArrowLeft size={18} />
+              </button>
+              {renderEmailSummary()}
+              <h2 className="mt-6 text-[16px] font-semibold text-[#363641]">Check your inbox</h2>
+              <p className="mt-1 text-[14px] leading-5 text-[#74747e]">We've sent a password reset link to {identifier}.</p>
+              <p className="mt-3 rounded-lg bg-[#fff8e7] px-3 py-2 text-center text-[11px] text-[#8a6b2d]">Demo mode: reset email delivery is not connected yet.</p>
+              <Button onClick={goBackToPassword} className="mt-5 h-[42px] w-full rounded-[8px] text-[14px] font-semibold">
+                Back to Log In
+              </Button>
+              <button
+                onClick={() => setStep('forgot_request')}
+                className="mx-auto mt-4 block text-[13px] font-semibold text-[#363641] hover:underline"
+              >
+                Didn't get it? Resend link
+              </button>
+            </div>
+          )}
+
+          {step === 'otp' && (
             <div>
               <button
                 onClick={goBackToCredentials}
@@ -436,9 +497,7 @@ const verifyOtp = () => {
                   Enter the 6-digit code sent to <span className="font-semibold text-[#363641]">{identifier}</span>.
                 </p>
               </div>
-              <p className="mt-4 rounded-lg bg-[#fff8e7] px-3 py-2 text-center text-[11px] text-[#8a6b2d]">
-                Demo mode: any 6-digit code is accepted until email or SMS delivery is connected.
-              </p>
+              <p className="mt-4 rounded-lg bg-[#fff8e7] px-3 py-2 text-center text-[11px] text-[#8a6b2d]">Demo mode: any 6-digit code is accepted until email or SMS delivery is connected.</p>
               <div className="mt-5 flex justify-center gap-2" onPaste={handleOtpPaste}>
                 {otp.map((digit, index) => (
                   <input
@@ -461,9 +520,7 @@ const verifyOtp = () => {
                 {loading ? <Spinner className="border-white/40 border-t-white" /> : 'Verify'}
               </Button>
               <p className="mt-4 text-center text-[13px] text-[#777781]">
-                {resendIn > 0 ? (
-                  `Resend OTP in ${resendIn}s`
-                ) : (
+                {resendIn > 0 ? `Resend OTP in ${resendIn}s` : (
                   <button
                     className="font-semibold text-[#363641] hover:underline"
                     onClick={() => {
@@ -476,12 +533,11 @@ const verifyOtp = () => {
                 )}
               </p>
             </div>
-          ) : (
+          )}
+
+          {step === 'signup_details' && (
             <div className="space-y-3.5">
-              <button
-                onClick={() => setStep('otp')}
-                className="inline-flex items-center gap-1 text-[13px] text-[#70707a] hover:text-[#2e2e37]"
-              >
+              <button onClick={() => setStep('otp')} className="inline-flex items-center gap-1 text-[13px] text-[#70707a] hover:text-[#2e2e37]">
                 <ArrowLeft size={14} />
                 Back
               </button>
@@ -496,7 +552,7 @@ const verifyOtp = () => {
                 <Input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" />
               </Field>
               {error && <p className="text-[13px] text-red-600">{error}</p>}
-              <Button className="mt-2 h-11 w-full rounded-[8px] text-[14px]" onClick={() => void completeSignUp()} disabled={loading}>
+              <Button className="mt-2 h-11 w-full rounded-[8px] text-[14px]" onClick={() => void completeMobileSignUp()} disabled={loading}>
                 {loading ? <Spinner className="border-white/40 border-t-white" /> : 'Create Account'}
               </Button>
             </div>
@@ -506,19 +562,11 @@ const verifyOtp = () => {
         {step === 'credentials' && (
           <div className="border-t border-[#eeeeef] px-10 py-7 sm:px-[42px]">
             <div className="space-y-2.5">
-              <Button
-                variant="secondary"
-                className="h-[39px] w-full rounded-[8px] border-[#e3e3e7] text-[14px] font-semibold text-[#3e3e48] shadow-none hover:bg-[#fafafa]"
-                onClick={() => showError('Google sign-in is coming soon.')}
-              >
+              <Button variant="secondary" className="h-[39px] w-full rounded-[8px] border-[#e3e3e7] text-[14px] font-semibold text-[#3e3e48] shadow-none hover:bg-[#fafafa]" onClick={() => showError('Google sign-in is coming soon.')}>
                 <Chrome size={18} className="text-[#4285f4]" />
                 Sign in with Google
               </Button>
-              <Button
-                variant="secondary"
-                className="h-[39px] w-full rounded-[8px] border-[#e3e3e7] text-[14px] font-semibold text-[#3e3e48] shadow-none hover:bg-[#fafafa]"
-                onClick={() => showError('Apple sign-in is coming soon.')}
-              >
+              <Button variant="secondary" className="h-[39px] w-full rounded-[8px] border-[#e3e3e7] text-[14px] font-semibold text-[#3e3e48] shadow-none hover:bg-[#fafafa]" onClick={() => showError('Apple sign-in is coming soon.')}>
                 <Apple size={18} className="fill-black text-black" />
                 Sign in with Apple
               </Button>
