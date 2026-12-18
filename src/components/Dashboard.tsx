@@ -40,7 +40,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: 'Overview',
     items: [
       { key: 'home', label: 'Home', icon: House, target: 'dashboard' },
-      { key: 'bookings', label: 'Bookings', icon: CalendarDays, target: 'bookings' },
+      { key: 'bookings', label: 'Bookings', icon: CalendarDays, target: 'availability' },
       { key: 'messages', label: 'Messages', icon: MessageCircle, target: 'settings' },
       { key: 'analytics', label: 'Analytics', icon: BarChart3, target: 'earnings' },
     ],
@@ -50,7 +50,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { key: 'brands', label: 'Brands & Work', icon: Handshake, target: 'profile' },
       { key: 'automation', label: 'DM Automation', icon: Zap, target: 'settings' },
-      { key: 'scheduling', label: 'Scheduling Posts', icon: CalendarCheck2, target: 'availability' },
+      { key: 'scheduling', label: 'Scheduling Posts', icon: CalendarCheck2, target: 'calendar' },
     ],
   },
   {
@@ -66,7 +66,7 @@ const PAGE_TO_NAV: Record<PageId, NavKey> = {
   dashboard: 'home',
   bookings: 'bookings',
   profile: 'brands',
-  availability: 'scheduling',
+  availability: 'bookings',
   calendar: 'scheduling',
   pricing: 'learn',
   earnings: 'analytics',
@@ -96,7 +96,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
       case 'profile':
         return <ProfilePage />;
       case 'availability':
-        return <AvailabilityPage />;
+        return <AvailabilityPage onOpenRequests={() => navigate('bookings', 'bookings')} />;
       case 'bookings':
         return <BookingsPage />;
       case 'calendar':

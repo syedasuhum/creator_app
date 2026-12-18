@@ -18,6 +18,11 @@ import type { AvailabilityRule, TimeSlot } from '@/lib/types';
 
 const orderedWeekdays = [1, 2, 3, 4, 5, 6, 0];
 const calendarWeekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const timeOptions = Array.from({ length: 96 }, (_, index) => {
+  const hours = Math.floor(index / 4);
+  const minutes = (index % 4) * 15;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+});
 
 type BlockRange = { dates: string[]; start: string; end: string };
 
@@ -25,6 +30,19 @@ function timeLabel(value: string): string {
   const [hours, minutes] = value.split(':').map(Number);
   const date = new Date(2000, 0, 1, hours, minutes);
   return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function TimePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const options = timeOptions.includes(value) ? timeOptions : [value, ...timeOptions];
+  return (
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="h-8 w-[126px] appearance-none rounded-lg border border-[#dedee3] bg-white px-3 text-[11px] font-medium text-[#393943] shadow-[0_1px_2px_rgba(35,35,45,0.03)] outline-none transition hover:border-[#aaaab2] focus:border-[#33333b]"
+    >
+      {options.map((option) => <option key={option} value={option}>{timeLabel(option)}</option>)}
+    </select>
+  );
 }
 
 function toISO(date: Date): string {
@@ -57,7 +75,7 @@ function groupBlockedDates(dates: string[]): BlockRange[] {
   return groups;
 }
 
-export function AvailabilityPage() {
+export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => void }) {
   const {
     availability,
     blockedDates,
@@ -260,8 +278,8 @@ export function AvailabilityPage() {
     <div className="max-w-[1050px]">
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
-          <button type="button" className="mb-4 inline-flex items-center gap-1.5 text-[11px] text-neutral-400 hover:text-neutral-800">
-            <ArrowLeft size={13} /> Bookings
+          <button type="button" onClick={onOpenRequests} className="mb-4 inline-flex items-center gap-1.5 text-[11px] text-neutral-400 hover:text-neutral-800">
+            <ArrowLeft size={13} /> Booking requests
           </button>
           <h1 className="text-[25px] font-semibold tracking-[-0.04em] text-[#25252c]">Availability</h1>
           <p className="mt-1 text-[12px] text-neutral-500">Set when people can book you, and what each call costs.</p>
@@ -299,9 +317,9 @@ export function AvailabilityPage() {
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     {rule.is_active ? rule.slots.map((slot, index) => (
                       <div key={`${rule.weekday}-${index}`} className="flex items-center gap-1">
-                        <Input type="time" value={slot.start} onChange={(event) => updateSlot(rule.weekday, index, { start: event.target.value })} className="h-7 w-[92px] rounded-md border-[#e1e1e4] px-2 text-[10px]" />
+                        <TimePicker value={slot.start} onChange={(value) => updateSlot(rule.weekday, index, { start: value })} />
                         <span className="text-[10px] text-neutral-400">–</span>
-                        <Input type="time" value={slot.end} onChange={(event) => updateSlot(rule.weekday, index, { end: event.target.value })} className="h-7 w-[92px] rounded-md border-[#e1e1e4] px-2 text-[10px]" />
+                        <TimePicker value={slot.end} onChange={(value) => updateSlot(rule.weekday, index, { end: value })} />
                         <button type="button" onClick={() => removeSlot(rule.weekday, index)} className="rounded p-1 text-neutral-300 hover:bg-red-50 hover:text-red-500" aria-label="Remove time slot"><Trash2 size={12} /></button>
                       </div>
                     )) : <span className="pt-1 text-[10px] text-neutral-400">Unavailable</span>}
