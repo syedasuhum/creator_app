@@ -1,24 +1,88 @@
-import { useEffect, useState } from 'react';
-import { CalendarOff, Plus, Save, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Info,
+  Plus,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useApp } from '@/lib/AppContext';
-import { Button, Field, Input, Select } from '@/components/ui';
-import { addBlockedDate, removeBlockedDate, saveAvailability } from '@/lib/db';
+import { Button, Input, Select } from '@/components/ui';
 import { formatDate, TIMEZONES, todayISO, WEEKDAYS } from '@/lib/time';
 import type { AvailabilityRule, TimeSlot } from '@/lib/types';
 
+const orderedWeekdays = [1, 2, 3, 4, 5, 6, 0];
+const calendarWeekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+type BlockRange = { dates: string[]; start: string; end: string };
+
+function timeLabel(value: string): string {
+  const [hours, minutes] = value.split(':').map(Number);
+  const date = new Date(2000, 0, 1, hours, minutes);
+  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function toISO(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function datesBetween(start: string, end: string): string[] {
+  const dates: string[] = [];
+  const cursor = new Date(`${start}T12:00:00`);
+  const last = new Date(`${end}T12:00:00`);
+  while (cursor <= last) {
+    dates.push(toISO(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return dates;
+}
+
+function groupBlockedDates(dates: string[]): BlockRange[] {
+  const sorted = [...dates].sort();
+  const groups: BlockRange[] = [];
+  sorted.forEach((date) => {
+    const current = groups[groups.length - 1];
+    if (!current || datesBetween(current.end, date).length !== 2) {
+      groups.push({ dates: [date], start: date, end: date });
+      return;
+    }
+    current.dates.push(date);
+    current.end = date;
+  });
+  return groups;
+}
+
 export function AvailabilityPage() {
-  const { availability, blockedDates, profile, refreshBookings, bookings, saveProfile } = useApp();
+  const {
+    availability,
+    blockedDates,
+    profile,
+    saveProfile,
+    saveAvailability,
+    addBlocked,
+    removeBlocked,
+    bookings,
+  } = useApp();
   const [rules, setRules] = useState<AvailabilityRule[]>(availability);
   const [timezone, setTimezone] = useState(profile?.timezone ?? 'UTC');
   const [buffer, setBuffer] = useState(profile?.buffer_minutes ?? 10);
-  const [newBlock, setNewBlock] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
+  const [copySource, setCopySource] = useState<number | null>(null);
+  const [copyDays, setCopyDays] = useState<number[]>([]);
+  const [unavailableOpen, setUnavailableOpen] = useState(false);
+  const [unavailableStart, setUnavailableStart] = useState('');
+  const [unavailableEnd, setUnavailableEnd] = useState('');
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date());
+  const [unavailableSaving, setUnavailableSaving] = useState(false);
 
-  useEffect(() => {
-    setRules(availability);
-  }, [availability]);
+  useEffect(() => setRules(availability), [availability]);
   useEffect(() => {
     if (profile) {
       setTimezone(profile.timezone);
@@ -26,9 +90,15 @@ export function AvailabilityPage() {
     }
   }, [profile]);
 
+  const orderedRules = useMemo(
+    () => orderedWeekdays.map((weekday) => rules.find((rule) => rule.weekday === weekday)).filter(Boolean) as AvailabilityRule[],
+    [rules]
+  );
+  const blockRanges = useMemo(() => groupBlockedDates(blockedDates), [blockedDates]);
+
   const updateRule = (weekday: number, patch: Partial<AvailabilityRule>) => {
     setSaved(false);
-    setRules((prev) => prev.map((r) => (r.weekday === weekday ? { ...r, ...patch } : r)));
+    setRules((previous) => previous.map((rule) => (rule.weekday === weekday ? { ...rule, ...patch } : rule)));
   };
 
   const toggleDay = (rule: AvailabilityRule, active: boolean) => {
@@ -40,44 +110,52 @@ export function AvailabilityPage() {
 
   const updateSlot = (weekday: number, index: number, patch: Partial<TimeSlot>) => {
     setSaved(false);
-    setRules((prev) =>
-      prev.map((r) =>
-        r.weekday === weekday
-          ? { ...r, slots: r.slots.map((s, i) => (i === index ? { ...s, ...patch } : s)) }
-          : r
+    setRules((previous) =>
+      previous.map((rule) =>
+        rule.weekday === weekday
+          ? { ...rule, slots: rule.slots.map((slot, slotIndex) => (slotIndex === index ? { ...slot, ...patch } : slot)) }
+          : rule
       )
     );
   };
 
   const addSlot = (weekday: number) => {
     setSaved(false);
-    setRules((prev) =>
-      prev.map((r) => (r.weekday === weekday ? { ...r, slots: [...r.slots, { start: '10:00', end: '11:00' }] } : r))
+    setRules((previous) =>
+      previous.map((rule) =>
+        rule.weekday === weekday ? { ...rule, slots: [...rule.slots, { start: '10:00', end: '11:00' }] } : rule
+      )
     );
   };
 
   const removeSlot = (weekday: number, index: number) => {
     setSaved(false);
-    setRules((prev) =>
-      prev.map((r) => (r.weekday === weekday ? { ...r, slots: r.slots.filter((_, i) => i !== index) } : r))
+    setRules((previous) =>
+      previous.map((rule) =>
+        rule.weekday === weekday ? { ...rule, slots: rule.slots.filter((_, slotIndex) => slotIndex !== index) } : rule
+      )
     );
   };
 
   const handleSave = async () => {
-    for (const r of rules) {
-      if (!r.is_active) continue;
-      for (const s of r.slots) {
-        if (s.start >= s.end) {
-          setError(`On ${WEEKDAYS[r.weekday]}, a slot starts after it ends. Fix the times and save again.`);
+    for (const rule of rules) {
+      if (!rule.is_active) continue;
+      for (const slot of rule.slots) {
+        if (slot.start >= slot.end) {
+          setError(`On ${WEEKDAYS[rule.weekday]}, a slot starts after it ends. Fix the times and save again.`);
           return;
         }
       }
+    }
+    if (!profile) {
+      setError('Your creator profile is still loading. Please try again.');
+      return;
     }
     setError('');
     setSaving(true);
     try {
       await saveAvailability(rules);
-      await saveProfile({ ...profile!, timezone, buffer_minutes: buffer });
+      await saveProfile({ ...profile, timezone, buffer_minutes: buffer });
       setSaved(true);
     } catch {
       setError('Could not save availability. Please try again.');
@@ -86,186 +164,245 @@ export function AvailabilityPage() {
     }
   };
 
-  const handleBlockDate = async () => {
-    if (!newBlock) return;
-    if (newBlock < todayISO()) {
-      setError('You cannot block a date in the past.');
+  const openCopyDialog = (weekday: number) => {
+    setCopySource(weekday);
+    setCopyDays(orderedWeekdays.filter((day) => day !== weekday));
+  };
+
+  const copyHours = () => {
+    if (copySource === null) return;
+    const source = rules.find((rule) => rule.weekday === copySource);
+    if (!source) return;
+    setRules((previous) =>
+      previous.map((rule) =>
+        copyDays.includes(rule.weekday)
+          ? { ...rule, is_active: source.is_active, slots: source.slots.map((slot) => ({ ...slot })) }
+          : rule
+      )
+    );
+    setSaved(false);
+    setCopySource(null);
+  };
+
+  const toggleCopyDay = (weekday: number) => {
+    setCopyDays((previous) =>
+      previous.includes(weekday) ? previous.filter((day) => day !== weekday) : [...previous, weekday]
+    );
+  };
+
+  const openUnavailableDialog = () => {
+    setError('');
+    setUnavailableStart('');
+    setUnavailableEnd('');
+    setCalendarMonth(new Date());
+    setUnavailableOpen(true);
+  };
+
+  const chooseUnavailableDate = (date: string) => {
+    if (date < todayISO()) return;
+    if (!unavailableStart || unavailableEnd) {
+      setUnavailableStart(date);
+      setUnavailableEnd('');
       return;
     }
-    setError('');
-    try {
-      await addBlockedDate(newBlock);
-      setNewBlock('');
-    } catch {
-      setError('Could not block that date. It may already be blocked.');
+    if (date < unavailableStart) {
+      setUnavailableStart(date);
+    } else {
+      setUnavailableEnd(date);
     }
   };
 
-  const upcoming = bookings
-    .filter((b) => b.booking_date >= todayISO() && ['pending', 'accepted'].includes(b.status))
-    .slice(0, 4);
+  const addUnavailableDays = async () => {
+    const end = unavailableEnd || unavailableStart;
+    if (!unavailableStart || !end) return;
+    const dates = datesBetween(unavailableStart, end);
+    if (dates.some((date) => date < todayISO())) {
+      setError('Unavailable days must be today or later.');
+      setUnavailableOpen(false);
+      return;
+    }
+    setUnavailableSaving(true);
+    setError('');
+    try {
+      await Promise.all(dates.map((date) => addBlocked(date)));
+      setUnavailableOpen(false);
+    } catch {
+      setError('Could not add those unavailable days. Please try again.');
+    } finally {
+      setUnavailableSaving(false);
+    }
+  };
+
+  const removeRange = async (range: BlockRange) => {
+    try {
+      await Promise.all(range.dates.map((date) => removeBlocked(date)));
+    } catch {
+      setError('Could not remove those unavailable days. Please try again.');
+    }
+  };
+
+  const monthStart = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+  const calendarCells: Array<string | null> = [
+    ...Array.from({ length: monthStart.getDay() }, () => null),
+    ...Array.from(
+      { length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate() },
+      (_, index) => toISO(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), index + 1))
+    ),
+  ];
+  const selectedUnavailableDates = unavailableStart
+    ? datesBetween(unavailableStart, unavailableEnd || unavailableStart)
+    : [];
+  const unavailableBookings = bookings.filter(
+    (booking) => selectedUnavailableDates.includes(booking.booking_date) && ['pending', 'accepted'].includes(booking.status)
+  );
 
   return (
-    <div className="max-w-2xl">
-      <h1 className="text-2xl font-semibold tracking-tight">Availability</h1>
-      <p className="mt-1 text-sm text-neutral-500">Control when visitors can book calls with you.</p>
-
-      <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-6">
-        <h2 className="font-semibold">Weekly Schedule</h2>
-        <div className="mt-4 space-y-3">
-          {rules
-            .slice()
-            .sort((a, b) => (a.weekday === 0 ? 6 : a.weekday - 1) - (b.weekday === 0 ? 6 : b.weekday - 1))
-            .map((rule) => (
-              <div
-                key={rule.weekday}
-                className={`rounded-xl border p-4 transition-colors ${
-                  rule.is_active ? 'border-neutral-200 bg-white' : 'border-neutral-100 bg-neutral-50'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-3 text-sm font-medium">
-                    <input
-                      type="checkbox"
-                      checked={rule.is_active}
-                      onChange={(e) => toggleDay(rule, e.target.checked)}
-                      className="h-4 w-4 accent-neutral-900"
-                    />
-                    {WEEKDAYS[rule.weekday]}
-                  </label>
-                  {!rule.is_active && <span className="text-xs text-neutral-400">Unavailable</span>}
-                </div>
-                {rule.is_active && (
-                  <div className="mt-3 space-y-2">
-                    {rule.slots.map((slot, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <Input
-                          type="time"
-                          value={slot.start}
-                          onChange={(e) => updateSlot(rule.weekday, i, { start: e.target.value })}
-                          className="w-32"
-                        />
-                        <span className="text-xs text-neutral-400">to</span>
-                        <Input
-                          type="time"
-                          value={slot.end}
-                          onChange={(e) => updateSlot(rule.weekday, i, { end: e.target.value })}
-                          className="w-32"
-                        />
-                        <button
-                          onClick={() => removeSlot(rule.weekday, i)}
-                          className="ml-1 rounded-md p-1.5 text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                          aria-label="Remove slot"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      onClick={() => addSlot(rule.weekday)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-neutral-500 hover:text-neutral-900"
-                    >
-                      <Plus size={12} />
-                      Add time slot
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+    <div className="max-w-[1050px]">
+      <div className="mb-5 flex items-start justify-between gap-4">
+        <div>
+          <button type="button" className="mb-4 inline-flex items-center gap-1.5 text-[11px] text-neutral-400 hover:text-neutral-800">
+            <ArrowLeft size={13} /> Bookings
+          </button>
+          <h1 className="text-[25px] font-semibold tracking-[-0.04em] text-[#25252c]">Availability</h1>
+          <p className="mt-1 text-[12px] text-neutral-500">Set when people can book you, and what each call costs.</p>
         </div>
-      </div>
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-neutral-200 bg-white p-6">
-          <Field label="Timezone">
-            <Select value={timezone} onChange={(e) => setTimezone(e.target.value)}>
-              {TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        <div className="rounded-xl border border-neutral-200 bg-white p-6">
-          <Field label="Buffer Between Calls" hint="Unlocked time added before and after every call.">
-            <div className="flex items-center gap-2">
-              <Input
-                type="number"
-                min={0}
-                max={120}
-                value={buffer}
-                onChange={(e) => setBuffer(Math.max(0, Number(e.target.value)))}
-                className="w-24"
-              />
-              <span className="text-sm text-neutral-500">minutes</span>
-            </div>
-          </Field>
-        </div>
-      </div>
-
-      <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-6">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <CalendarOff size={16} />
-          Blocked Dates
-        </h2>
-        <p className="mt-1 text-sm text-neutral-500">Days visitors can never book, regardless of the weekly schedule.</p>
-        <div className="mt-4 flex gap-2">
-          <Input type="date" min={todayISO()} value={newBlock} onChange={(e) => setNewBlock(e.target.value)} className="w-48" />
-          <Button variant="secondary" onClick={handleBlockDate} disabled={!newBlock}>
-            Block Date
+        <div className="flex items-center gap-2 pt-8">
+          <Select
+            value={timezone}
+            onChange={(event) => setTimezone(event.target.value)}
+            className="h-9 w-[145px] rounded-lg border-[#e0e0e4] bg-white px-3 text-[11px]"
+          >
+            {TIMEZONES.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
+          </Select>
+          <Button onClick={() => void handleSave()} disabled={saving} className="h-9 rounded-lg px-3.5 text-[11px]">
+            <Save size={13} /> {saving ? 'Saving…' : 'Save availability'}
           </Button>
         </div>
-        {blockedDates.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {blockedDates.map((d) => (
-              <span
-                key={d}
-                className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 py-1 pl-3 pr-1.5 text-xs"
-              >
-                {formatDate(d)}
-                <button
-                  onClick={() => removeBlockedDate(d)}
-                  className="rounded-full p-1 text-neutral-400 hover:bg-red-50 hover:text-red-600"
-                  aria-label={`Unblock ${d}`}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </span>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <section className="rounded-xl border border-[#e2e2e5] bg-white p-4 sm:p-5">
+          <div className="flex items-start justify-between border-b border-[#eeeeef] pb-4">
+            <div>
+              <h2 className="text-[13px] font-semibold text-[#30303a]">Weekly hours</h2>
+              <p className="mt-1 max-w-[520px] text-[10px] leading-4 text-neutral-500">Set when you're free. Fans and brands book from these hours — you approve every request. Brand calls follow your AI agent's hours.</p>
+            </div>
+          </div>
+          <div className="divide-y divide-[#eeeeef]">
+            {orderedRules.map((rule) => (
+              <div key={rule.weekday} className="py-3">
+                <div className="grid grid-cols-[76px_minmax(0,1fr)_34px] items-start gap-2 sm:grid-cols-[82px_minmax(0,1fr)_40px]">
+                  <label className="flex items-center gap-2 pt-1 text-[11px] font-medium text-[#42424c]">
+                    <input type="checkbox" checked={rule.is_active} onChange={(event) => toggleDay(rule, event.target.checked)} className="h-3.5 w-3.5 accent-[#202027]" />
+                    {WEEKDAYS[rule.weekday]}
+                  </label>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    {rule.is_active ? rule.slots.map((slot, index) => (
+                      <div key={`${rule.weekday}-${index}`} className="flex items-center gap-1">
+                        <Input type="time" value={slot.start} onChange={(event) => updateSlot(rule.weekday, index, { start: event.target.value })} className="h-7 w-[92px] rounded-md border-[#e1e1e4] px-2 text-[10px]" />
+                        <span className="text-[10px] text-neutral-400">–</span>
+                        <Input type="time" value={slot.end} onChange={(event) => updateSlot(rule.weekday, index, { end: event.target.value })} className="h-7 w-[92px] rounded-md border-[#e1e1e4] px-2 text-[10px]" />
+                        <button type="button" onClick={() => removeSlot(rule.weekday, index)} className="rounded p-1 text-neutral-300 hover:bg-red-50 hover:text-red-500" aria-label="Remove time slot"><Trash2 size={12} /></button>
+                      </div>
+                    )) : <span className="pt-1 text-[10px] text-neutral-400">Unavailable</span>}
+                    {rule.is_active && <button type="button" onClick={() => addSlot(rule.weekday)} className="inline-flex h-7 items-center rounded-md border border-dashed border-[#d7d7dc] px-2 text-[10px] text-neutral-500 hover:border-neutral-900 hover:text-neutral-900"><Plus size={12} /></button>}
+                  </div>
+                  <button type="button" onClick={() => openCopyDialog(rule.weekday)} className="pt-1 text-[10px] text-neutral-400 hover:text-neutral-900">Copy</button>
+                </div>
+              </div>
             ))}
           </div>
-        )}
+          <div className="mt-4 flex items-start gap-2 rounded-lg bg-[#f4f4f2] px-3 py-2.5 text-[10px] leading-4 text-neutral-500">
+            <Info size={13} className="mt-0.5 shrink-0 text-neutral-400" />
+            <span>Changes to your hours only apply to new bookings — calls already booked won't change. Every request needs your approval, and unanswered requests expire after 48 hours.</span>
+          </div>
+        </section>
+
+        <aside className="space-y-4">
+          <section className="rounded-xl border border-[#e2e2e5] bg-white p-4">
+            <h2 className="text-[13px] font-semibold text-[#30303a]">Unavailable days</h2>
+            <p className="mt-1 text-[10px] leading-4 text-neutral-500">No one can book you on these days. If your AI agent is on, it still takes brand calls.</p>
+            <div className="mt-3 space-y-2">
+              {blockRanges.slice(0, 3).map((range) => (
+                <div key={`${range.start}-${range.end}`} className="rounded-lg bg-[#f4f4f2] px-2.5 py-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[10px] font-semibold text-[#44444e]">{range.start === range.end ? formatDate(range.start) : `${formatDate(range.start)} – ${formatDate(range.end)}`}</p>
+                      <p className="mt-0.5 text-[10px] text-neutral-500">Unavailable all day</p>
+                    </div>
+                    <button type="button" onClick={() => void removeRange(range)} className="text-neutral-400 hover:text-neutral-900" aria-label="Remove unavailable days"><X size={13} /></button>
+                  </div>
+                </div>
+              ))}
+              {blockRanges.length === 0 && <p className="py-2 text-[10px] text-neutral-400">No unavailable days added.</p>}
+            </div>
+            <button type="button" onClick={openUnavailableDialog} className="mt-3 flex h-8 w-full items-center justify-center rounded-lg border border-[#e0e0e4] text-[10px] font-medium text-[#44444e] hover:border-[#222229] hover:text-[#222229]">Add unavailable days</button>
+          </section>
+
+          <section className="rounded-xl border border-[#e2e2e5] bg-white p-4">
+            <h2 className="text-[13px] font-semibold text-[#30303a]">Booking rules</h2>
+            <p className="mt-1 text-[10px] text-neutral-500">Recommended settings — most creators keep these.</p>
+            <div className="mt-3 space-y-3 text-[10px] text-[#4b4b55]">
+              <div className="flex items-center justify-between gap-2"><span>Break between calls</span><span className="rounded-md bg-[#f2f2f0] px-2 py-1">{buffer} min</span></div>
+              <div className="flex items-center justify-between gap-2"><span>Notice before a booking</span><span className="rounded-md bg-[#f2f2f0] px-2 py-1">24 hours</span></div>
+              <div className="flex items-center justify-between gap-2"><span>Book up to</span><span className="rounded-md bg-[#f2f2f0] px-2 py-1">30 days ahead</span></div>
+              <div className="flex items-center justify-between gap-2"><span>Reset to recommended</span><button type="button" onClick={() => setBuffer(15)} className="text-[10px] font-medium text-neutral-700 hover:underline">Reset</button></div>
+            </div>
+          </section>
+        </aside>
       </div>
 
-      <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-6">
-        <h2 className="font-semibold">Upcoming Bookings</h2>
-        {upcoming.length === 0 ? (
-          <p className="mt-3 text-sm text-neutral-500">Nothing booked yet.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-neutral-100 text-sm">
-            {upcoming.map((b) => (
-              <li key={b.id} className="flex justify-between py-2.5">
-                <span>
-                  {b.visitor_name} · {formatDate(b.booking_date)} · {b.start_time.slice(0, 5)}
-                </span>
-                <span className="capitalize text-neutral-500">{b.status}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <button onClick={() => void refreshBookings()} className="mt-2 text-xs text-neutral-400 hover:text-neutral-700">
-          Refresh bookings
-        </button>
-      </div>
+      {error && <p className="mt-4 text-[12px] text-red-600">{error}</p>}
+      {saved && <p className="mt-4 text-[12px] text-emerald-600">Availability saved.</p>}
 
-      {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
-      <div className="mt-6 flex items-center gap-3">
-        <Button onClick={handleSave} disabled={saving}>
-          <Save size={15} />
-          {saving ? 'Saving…' : 'Save Availability'}
-        </Button>
-        {saved && <span className="text-sm text-emerald-600">Availability saved.</span>}
-      </div>
+      {copySource !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/45 p-4 backdrop-blur-sm">
+          <button type="button" className="absolute inset-0 cursor-default" aria-label="Close copy hours dialog" onClick={() => setCopySource(null)} />
+          <div className="relative w-full max-w-[390px] rounded-xl border border-[#dedee3] bg-white p-5 shadow-2xl">
+            <button type="button" onClick={() => setCopySource(null)} className="absolute right-4 top-4 text-neutral-400 hover:text-neutral-900" aria-label="Close"><X size={16} /></button>
+            <div className="flex items-center gap-2"><Copy size={15} /><h2 className="text-[15px] font-semibold text-[#2f3038]">Copy hours</h2></div>
+            <p className="mt-1 text-[11px] text-neutral-500">Copy {WEEKDAYS[copySource]}'s hours to the days below.</p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {orderedWeekdays.filter((day) => day !== copySource).map((day) => (
+                <label key={day} className="flex items-center gap-2 rounded-lg border border-[#e5e5e8] px-3 py-2 text-[12px] text-[#4b4b55] hover:bg-[#f7f7f6]">
+                  <input type="checkbox" checked={copyDays.includes(day)} onChange={() => toggleCopyDay(day)} className="h-3.5 w-3.5 accent-neutral-900" />
+                  {WEEKDAYS[day]}
+                </label>
+              ))}
+            </div>
+            <div className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={() => setCopySource(null)} className="h-9 px-3 text-[11px]">Cancel</Button><Button onClick={copyHours} disabled={copyDays.length === 0} className="h-9 px-3 text-[11px]">Copy hours</Button></div>
+          </div>
+        </div>
+      )}
+
+      {unavailableOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/45 p-4 backdrop-blur-sm">
+          <button type="button" className="absolute inset-0 cursor-default" aria-label="Close unavailable days dialog" onClick={() => setUnavailableOpen(false)} />
+          <div className="relative w-full max-w-[430px] rounded-xl border border-[#dedee3] bg-white p-5 shadow-2xl">
+            <button type="button" onClick={() => setUnavailableOpen(false)} className="absolute right-4 top-4 text-neutral-400 hover:text-neutral-900" aria-label="Close"><X size={16} /></button>
+            <h2 className="text-[15px] font-semibold text-[#2f3038]">Add unavailable days</h2>
+            <p className="mt-1 text-[11px] text-neutral-500">Pick the days you're not available. No one can book you on these days.</p>
+            <div className="mt-4 rounded-lg border border-[#e5e5e8] p-3">
+              <div className="flex items-center justify-between px-1"><button type="button" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))} className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900" aria-label="Previous month"><ChevronLeft size={15} /></button><span className="text-[11px] font-semibold text-[#363640]">{calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span><button type="button" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))} className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900" aria-label="Next month"><ChevronRight size={15} /></button></div>
+              <div className="mt-3 grid grid-cols-7 gap-y-1 text-center">{calendarWeekdays.map((day) => <span key={day} className="py-1 text-[9px] text-neutral-400">{day}</span>)}{calendarCells.map((date, index) => date ? <button type="button" key={date} disabled={date < todayISO()} onClick={() => chooseUnavailableDate(date)} className={`h-8 rounded-md text-[10px] transition-colors ${date < todayISO() ? 'text-neutral-200' : selectedUnavailableDates.includes(date) ? 'bg-[#27272d] font-semibold text-white' : 'text-[#555560] hover:bg-[#f0f0ef]'}`}>{new Date(`${date}T12:00:00`).getDate()}</button> : <span key={`empty-${index}`} />)}</div>
+            </div>
+            {unavailableStart && <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#f1f1ef] px-3 py-2 text-[10px] font-medium text-[#484851]"><CalendarDays size={13} />{unavailableEnd ? `${formatDate(unavailableStart)} – ${formatDate(unavailableEnd)}` : `${formatDate(unavailableStart)} selected — pick an end date`}</div>}
+            <div className="mt-4"><label className="text-[10px] font-medium text-[#555560]">Note for yourself (optional)</label><Input placeholder="e.g. Traveling" className="mt-1 h-9 rounded-lg text-[11px]" /></div>
+            {unavailableBookings.length > 0 && (
+              <div className="mt-3 rounded-lg bg-orange-50 p-3 text-[10px] text-orange-800">
+                <p className="font-semibold">{unavailableBookings.length} booked call{unavailableBookings.length === 1 ? '' : 's'} fall on these days</p>
+                <p className="mt-1 leading-4">These calls stay booked. If you can't make one, cancel it from Upcoming — they'll get your booking link to pick another time.</p>
+                <div className="mt-2 space-y-1 text-[9px]">
+                  {unavailableBookings.slice(0, 3).map((booking) => (
+                    <p key={booking.id}>{booking.visitor_name} · {formatDate(booking.booking_date)} · {timeLabel(booking.start_time)}</p>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={() => setUnavailableOpen(false)} className="h-9 px-3 text-[11px]">Cancel</Button><Button onClick={() => void addUnavailableDays()} disabled={!unavailableStart || unavailableSaving} className="h-9 px-3 text-[11px]">{unavailableSaving ? 'Adding…' : 'Add unavailable days'}</Button></div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
