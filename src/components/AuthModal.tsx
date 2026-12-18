@@ -336,7 +336,7 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
                 </Button>
                 <div className="mt-5 flex items-center justify-center gap-3 text-[12px] text-[#9999a2]">
                   <span className="h-px flex-1 bg-[#eeeeef]" />
-                  <span>{mode === 'signin' ? 'New to Creators.app?' : 'Already have an account?'}</span>
+                 
                   <span className="h-px flex-1 bg-[#eeeeef]" />
                 </div>
                 <button
