@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import {
+  BarChart3,
+  BookOpen,
+  CalendarCheck2,
   CalendarDays,
-  CalendarX,
-  CircleDollarSign,
-  CreditCard,
-  LayoutDashboard,
-  LogOut,
+  ChevronDown,
+  ChevronUp,
+  Handshake,
+  House,
   Menu,
-  Settings,
-  Tag,
-  User,
+  MessageCircle,
+  WalletCards,
   X,
+  Zap,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useApp } from '@/lib/AppContext';
 import { DashboardHome } from '@/components/dashboard/DashboardHome';
 import { ProfilePage } from '@/components/dashboard/ProfilePage';
@@ -22,29 +25,65 @@ import { PricingPage } from '@/components/dashboard/PricingPage';
 import { EarningsPage } from '@/components/dashboard/EarningsPage';
 import { SettingsPage } from '@/components/dashboard/SettingsPage';
 
-const NAV = [
-  { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
-  { id: 'bookings', label: 'Bookings', icon: CalendarX },
-  { id: 'profil', label: 'Message', icon: User },
-  { id: 'availability', label: 'Availability', icon: CalendarDays },
- 
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'pricing', label: 'Pricing', icon: Tag },
-  { id: 'earnings', label: 'Earnings', icon: CircleDollarSign },
-  { id: 'settings', label: 'Settings', icon: Settings },
-] as const;
+type PageId = 'dashboard' | 'profile' | 'availability' | 'bookings' | 'calendar' | 'pricing' | 'earnings' | 'settings';
+type NavKey = 'home' | 'bookings' | 'messages' | 'analytics' | 'brands' | 'automation' | 'scheduling' | 'wallet' | 'learn';
 
-type PageId = (typeof NAV)[number]['id'];
+type NavItem = {
+  key: NavKey;
+  label: string;
+  icon: LucideIcon;
+  target: PageId;
+};
+
+const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
+  {
+    label: 'Overview',
+    items: [
+      { key: 'home', label: 'Home', icon: House, target: 'dashboard' },
+      { key: 'bookings', label: 'Bookings', icon: CalendarDays, target: 'bookings' },
+      { key: 'messages', label: 'Messages', icon: MessageCircle, target: 'settings' },
+      { key: 'analytics', label: 'Analytics', icon: BarChart3, target: 'earnings' },
+    ],
+  },
+  {
+    label: 'Main',
+    items: [
+      { key: 'brands', label: 'Brands & Work', icon: Handshake, target: 'profile' },
+      { key: 'automation', label: 'DM Automation', icon: Zap, target: 'settings' },
+      { key: 'scheduling', label: 'Scheduling Posts', icon: CalendarCheck2, target: 'availability' },
+    ],
+  },
+  {
+    label: 'More',
+    items: [
+      { key: 'wallet', label: 'Wallet & Earnings', icon: WalletCards, target: 'earnings' },
+      { key: 'learn', label: 'Learn & Earn', icon: BookOpen, target: 'pricing' },
+    ],
+  },
+];
+
+const PAGE_TO_NAV: Record<PageId, NavKey> = {
+  dashboard: 'home',
+  bookings: 'bookings',
+  profile: 'brands',
+  availability: 'scheduling',
+  calendar: 'scheduling',
+  pricing: 'learn',
+  earnings: 'analytics',
+  settings: 'messages',
+};
 
 export type { PageId };
 
 export function Dashboard({ onLogout }: { onLogout: () => void }) {
-  const { profile, bookings } = useApp();
+  const { creatorName, profile, bookings } = useApp();
   const [page, setPage] = useState<PageId>('dashboard');
+  const [activeNav, setActiveNav] = useState<NavKey>('home');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const navigate = (id: PageId) => {
+  const navigate = (id: PageId, navKey: NavKey = PAGE_TO_NAV[id]) => {
     setPage(id);
+    setActiveNav(navKey);
     setSidebarOpen(false);
   };
 
@@ -71,55 +110,68 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     }
   };
 
+  const displayName = profile?.full_name || creatorName || 'Creator';
+  const initials = displayName
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
   const sidebar = (
-    <div className="flex h-full w-64 flex-col border-r border-neutral-200 bg-white">
-      <div className="flex items-center gap-2 border-b border-neutral-200 px-5 py-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-sm font-semibold text-white">
-          {(profile?.full_name ?? 'C')[0].toUpperCase()}
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{profile?.full_name ?? 'Creator'}</p>
-          <p className="text-xs text-neutral-400">Creator Studio</p>
-        </div>
+    <aside className="flex h-full w-[264px] flex-col border-r border-[#d6d7dc] bg-[#f7f8fb] text-[#3f3f4d]">
+      <div className="px-7 pb-7 pt-8">
+        <p className="text-[15px] font-semibold tracking-[-0.02em] text-[#2f303b]">Creators.app</p>
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-        {NAV.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => navigate(id)}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
-              page === id
-                ? 'bg-neutral-900 text-white'
-                : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
-            }`}
-          >
-            <Icon size={16} />
-            <span className="flex-1 text-left">{label}</span>
-            {id === 'bookings' && pendingCount > 0 && (
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                  page === id ? 'bg-white text-neutral-900' : 'bg-neutral-900 text-white'
-                }`}
-              >
-                {pendingCount}
-              </span>
-            )}
-          </button>
+      <nav className="flex-1 overflow-y-auto px-5">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.label} className="mb-7">
+            <p className="mb-3 px-2 text-[11px] font-medium uppercase tracking-wide text-[#737582]">{group.label}</p>
+            <div className="space-y-1">
+              {group.items.map(({ key, label, icon: Icon, target }) => {
+                const selected = activeNav === key;
+                return (
+                  <button
+                    key={key}
+                    onClick={() => navigate(target, key)}
+                    className={`flex h-[42px] w-full items-center gap-3 rounded-[9px] px-2.5 text-[15px] transition-colors ${
+                      selected
+                        ? 'border border-[#dedfe4] bg-white text-[#373743] shadow-[0_1px_2px_rgba(35,35,45,0.03)]'
+                        : 'text-[#4d4d5a] hover:bg-white/75 hover:text-[#2f303b]'
+                    }`}
+                  >
+                    <Icon size={16} strokeWidth={1.7} className="shrink-0 text-[#5f606c]" />
+                    <span className="flex-1 text-left">{label}</span>
+                    {key === 'brands' && pendingCount > 0 && (
+                      <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#ed4b4f] px-1 text-[10px] font-semibold text-white">
+                        {pendingCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         ))}
-        <button
-          onClick={onLogout}
-          className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-neutral-600 transition-colors hover:bg-red-50 hover:text-red-600"
-        >
-          <LogOut size={16} />
-          Logout
-        </button>
       </nav>
-      <div className="border-t border-neutral-200 p-4">
-        <p className="text-xs leading-relaxed text-neutral-400">
-          Visitors book you from your public page — no fan accounts, ever.
-        </p>
+      <div className="mx-5 mb-4 rounded-[11px] border border-[#dedfe4] bg-white px-2.5 py-2.5 shadow-[0_1px_2px_rgba(35,35,45,0.03)]">
+        <button type="button" className="flex w-full items-center gap-2.5 text-left">
+          {profile?.avatar_url ? (
+            <img src={profile.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+          ) : (
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#303038] text-[11px] font-medium text-white">{initials}</span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-semibold text-[#42424f]">{displayName}</span>
+            <span className="block truncate text-[11px] text-[#7b7c87]">{profile?.username ? `@${profile.username}` : 'Creator account'}</span>
+          </span>
+          <span className="flex flex-col text-[#8b8c96]">
+            <ChevronUp size={14} />
+            <ChevronDown size={14} />
+          </span>
+        </button>
       </div>
-    </div>
+    </aside>
   );
 
   return (
