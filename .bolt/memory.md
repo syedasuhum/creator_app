@@ -19,10 +19,12 @@
 - Forgot password flow: "Reset your password" → Send Reset Link → "Check your inbox" with Back to Log In and Resend.
 - Mobile sign-in → six OTP boxes (auto-advance, paste-all, Verify, Resend with 30s countdown).
 - Profile setup (post-login): First Name, Last Name, Username with profile URL preview, circular image upload → crop screen (drag repositioning, zoom slider, circular crop guide, Cancel / Save Photo).
-- Dashboard sidebar (from a reference screenshot): grouped Overview, Main, More sections; per-entry icons; selected-row highlight; notification badge; bottom creator profile card; responsive mobile behavior. Pages: Dashboard, My Profile, Availability, Bookings, Calendar, Pricing, Earnings, Settings, Logout.
-- Availability page follows a reference screenshot: two-column layout with weekly hours per day, timezone control, save controls, plus Unavailable Days and Booking Rules cards.
+- Dashboard sidebar: grouped Overview, Main, More sections; per-entry icons; selected-row highlight; notification badge; visible Logout entry (wired to sign-out); bottom creator profile card; responsive mobile behavior. Pages: Dashboard, My Profile, Availability, Bookings, Calendar, Pricing, Earnings, Settings, Logout.
+- Availability page: two-column layout with weekly hours per day, timezone control, save controls, plus Unavailable Days and Booking Rules cards. Save/leave flow shows a confirmation popup when saving or leaving with unsaved changes; "Save and leave" redirects to the Bookings page.
+- Bookings page (redesigned): booking statuses (upcoming, accepted/rejected/completed) and upcoming calls list.
 - Copy-hours dialog: copy one day's hours to multiple selected days.
 - Unavailable-days dialog: calendar-based date-range selection with booked-call conflict warnings; list supports adding/removing ranges.
+- Pre-call reminder popup fires 10 minutes before accepted calls.
 
 ## Decisions, constraints & rationale
 
@@ -32,10 +34,10 @@
 - Email password recovery is visual demo only; demo mode accepts any OTP until real delivery is integrated.
 - Profile image upload: JPG/JPEG/PNG/WEBP, 5 MB max with visible error, preview + crop before save.
 - Data (availability, bookings, pricing, earnings, settings, profile) persists via Supabase; slot visibility excludes booked times, blocked dates, buffer windows, past hours. A Supabase connection failure was observed in preview and may block live data until connected.
-- Availability data model: weekly days with multiple time slots, blocked/unavailable date ranges, call durations, buffer time, timezone. New availability UI was built to preserve existing Supabase data.
+- Availability data model: weekly days with multiple time slots, blocked/unavailable date ranges, call durations, buffer time, timezone. New availability UI preserves existing Supabase data.
 - Unavailable date ranges persist to Supabase and reflect in the dashboard sidebar card; the dialog's optional note field is visual only and not stored.
 - Booking lifecycle: creator can accept/reject, reschedule, cancel, mark completed.
-- Sidebar entries Messages, DM Automation, and Learn & Earn (from the reference) have no dedicated pages; they route to the nearest existing dashboard area.
+- Sidebar entries Messages, DM Automation, and Learn & Earn have no dedicated pages; they route to the nearest existing dashboard area.
 
 ## Open questions & assumptions
 

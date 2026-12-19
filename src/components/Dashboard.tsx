@@ -10,6 +10,7 @@ import {
   House,
   Menu,
   MessageCircle,
+  LogOut,
   WalletCards,
   X,
   Zap,
@@ -154,6 +155,16 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
           </div>
         ))}
       </nav>
+      <div className="px-5 pb-3">
+        <button
+          type="button"
+          onClick={onLogout}
+          className="flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-[12px] text-[#686974] transition-colors hover:bg-white hover:text-[#2f303b]"
+        >
+          <LogOut size={15} strokeWidth={1.8} />
+          Logout
+        </button>
+      </div>
       <div className="mx-5 mb-4 rounded-[11px] border border-[#dedfe4] bg-white px-2.5 py-2.5 shadow-[0_1px_2px_rgba(35,35,45,0.03)]">
         <button type="button" className="flex w-full items-center gap-2.5 text-left">
           {profile?.avatar_url ? (
