@@ -99,7 +99,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
       case 'availability':
         return <AvailabilityPage onOpenRequests={() => navigate('bookings', 'bookings')} />;
       case 'bookings':
-        return <BookingsPage />;
+        return <BookingsPage onOpenAvailability={() => navigate('availability', 'bookings')} />;
       case 'calendar':
         return <CalendarPage />;
       case 'pricing':

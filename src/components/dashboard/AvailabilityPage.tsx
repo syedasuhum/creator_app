@@ -91,6 +91,8 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
   const [buffer, setBuffer] = useState(profile?.buffer_minutes ?? 10);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [savePromptOpen, setSavePromptOpen] = useState(false);
   const [error, setError] = useState('');
   const [copySource, setCopySource] = useState<number | null>(null);
   const [copyDays, setCopyDays] = useState<number[]>([]);
@@ -116,6 +118,7 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
 
   const updateRule = (weekday: number, patch: Partial<AvailabilityRule>) => {
     setSaved(false);
+    setDirty(true);
     setRules((previous) => previous.map((rule) => (rule.weekday === weekday ? { ...rule, ...patch } : rule)));
   };
 
@@ -128,6 +131,7 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
 
   const updateSlot = (weekday: number, index: number, patch: Partial<TimeSlot>) => {
     setSaved(false);
+    setDirty(true);
     setRules((previous) =>
       previous.map((rule) =>
         rule.weekday === weekday
@@ -139,6 +143,7 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
 
   const addSlot = (weekday: number) => {
     setSaved(false);
+    setDirty(true);
     setRules((previous) =>
       previous.map((rule) =>
         rule.weekday === weekday ? { ...rule, slots: [...rule.slots, { start: '10:00', end: '11:00' }] } : rule
@@ -148,6 +153,7 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
 
   const removeSlot = (weekday: number, index: number) => {
     setSaved(false);
+    setDirty(true);
     setRules((previous) =>
       previous.map((rule) =>
         rule.weekday === weekday ? { ...rule, slots: rule.slots.filter((_, slotIndex) => slotIndex !== index) } : rule
@@ -155,7 +161,7 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
     );
   };
 
-  const handleSave = async () => {
+  const persistChanges = async (leaveAfterSave: boolean) => {
     for (const rule of rules) {
       if (!rule.is_active) continue;
       for (const slot of rule.slots) {
@@ -175,11 +181,26 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
       await saveAvailability(rules);
       await saveProfile({ ...profile, timezone, buffer_minutes: buffer });
       setSaved(true);
+      setDirty(false);
+      if (leaveAfterSave) {
+        setSavePromptOpen(false);
+        onOpenRequests?.();
+      }
     } catch {
       setError('Could not save availability. Please try again.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = () => setSavePromptOpen(true);
+
+  const leaveAvailability = () => {
+    if (dirty) {
+      setSavePromptOpen(true);
+      return;
+    }
+    onOpenRequests?.();
   };
 
   const openCopyDialog = (weekday: number) => {
@@ -199,6 +220,7 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
       )
     );
     setSaved(false);
+    setDirty(true);
     setCopySource(null);
   };
 
@@ -278,7 +300,7 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
     <div className="max-w-[1050px]">
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
-          <button type="button" onClick={onOpenRequests} className="mb-4 inline-flex items-center gap-1.5 text-[11px] text-neutral-400 hover:text-neutral-800">
+          <button type="button" onClick={leaveAvailability} className="mb-4 inline-flex items-center gap-1.5 text-[11px] text-neutral-400 hover:text-neutral-800">
             <ArrowLeft size={13} /> Booking requests
           </button>
           <h1 className="text-[25px] font-semibold tracking-[-0.04em] text-[#25252c]">Availability</h1>
@@ -292,7 +314,7 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
           >
             {TIMEZONES.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
           </Select>
-          <Button onClick={() => void handleSave()} disabled={saving} className="h-9 rounded-lg px-3.5 text-[11px]">
+          <Button onClick={handleSave} disabled={saving} className="h-9 rounded-lg px-3.5 text-[11px]">
             <Save size={13} /> {saving ? 'Saving…' : 'Save availability'}
           </Button>
         </div>
@@ -372,6 +394,23 @@ export function AvailabilityPage({ onOpenRequests }: { onOpenRequests?: () => vo
 
       {error && <p className="mt-4 text-[12px] text-red-600">{error}</p>}
       {saved && <p className="mt-4 text-[12px] text-emerald-600">Availability saved.</p>}
+
+      {savePromptOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/45 p-4 backdrop-blur-sm">
+          <button type="button" className="absolute inset-0 cursor-default" aria-label="Close save changes dialog" onClick={() => setSavePromptOpen(false)} />
+          <div className="relative w-full max-w-[390px] rounded-2xl border border-[#dedee3] bg-white p-5 text-center shadow-2xl">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#e9f0f4] text-[#56636d]"><Save size={20} /></div>
+            <h2 className="mt-3 text-[16px] font-semibold text-[#2f3038]">Save changes to availability?</h2>
+            <p className="mx-auto mt-2 max-w-[290px] text-[11px] leading-4 text-neutral-500">You changed your weekly hours. If you leave now, these changes won't be saved.</p>
+            {error && <p className="mt-3 text-[11px] text-red-600">{error}</p>}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <Button variant="secondary" onClick={() => { setSavePromptOpen(false); onOpenRequests?.(); }} className="h-9 text-[11px]">Discard</Button>
+              <Button onClick={() => void persistChanges(true)} disabled={saving} className="h-9 text-[11px]">{saving ? 'Saving…' : 'Save and leave'}</Button>
+            </div>
+            <button type="button" onClick={() => setSavePromptOpen(false)} className="mt-3 text-[11px] font-medium text-[#555560] hover:underline">Keep editing</button>
+          </div>
+        </div>
+      )}
 
       {copySource !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/45 p-4 backdrop-blur-sm">
